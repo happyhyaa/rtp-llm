@@ -316,3 +316,69 @@ cc_test(
     ],
     env = {"GPU_COUNT": "0"},
 )
+
+cc_binary(
+    name = "metadata_pool_test",
+    visibility = ["//tools/btc_offline:__pkg__"],
+    srcs = ["offline_replay/MetadataPoolTest.cc"],
+    copts = copts(),
+    tags = ["manual"],
+    deps = [
+        "//rtp_llm/cpp/cache/block_tree_cache",
+        "//rtp_llm/cpp/cache/block_tree_cache:device_block_pool",
+    ],
+)
+
+cc_library(
+    name = "metadata_replay_lib",
+    srcs = ["offline_replay/MetadataReplay.cc"],
+    hdrs = ["offline_replay/MetadataReplay.h", "offline_replay/Dsv41Profile.h", "offline_replay/StateIO.h", "offline_replay/EvaluationStats.h", "offline_replay/OfflineAnalysis.h"],
+    tags = ["manual"],
+    copts = copts(),
+    deps = [
+        ":benchmark_fixture",
+        ":metadata_no_payload_ops",
+        "//rtp_llm/cpp/cache/block_tree_cache:block_tree_cache_layout",
+        "//rtp_llm/cpp/cache:kv_cache_specs",
+        "//rtp_llm/cpp/cache:coordinator_cache_manager",
+        "//rtp_llm/cpp/cache:cache_config",
+        "//rtp_llm/cpp/cache:cp_slot_mapper",
+        "//rtp_llm/cpp/engine_base/stream:complete_token_ids",
+        "//rtp_llm/cpp/cache/block_tree_cache",
+    ],
+)
+cc_binary(
+    name = "metadata_replay_test",
+    visibility = ["//tools/btc_offline:__pkg__"],
+    srcs = ["offline_replay/MetadataReplayTest.cc"],
+    tags = ["manual"],
+    copts = copts(),
+    deps = [":metadata_replay_lib"],
+)
+
+
+cc_library(
+    name = "metadata_no_payload_ops",
+    srcs = ["offline_replay/NoPayloadOps.cc"],
+    tags = ["manual"],
+    copts = copts(),
+    alwayslink = True,
+)
+
+cc_binary(
+    name = "evaluation_replay",
+    visibility = ["//tools/btc_offline:__pkg__"],
+    srcs = ["offline_replay/EvaluationReplayMain.cc"],
+    tags = ["manual"],
+    copts = copts(),
+    deps = [":metadata_replay_lib", "@rapidjson"],
+)
+
+cc_binary(
+    name = "evaluation_replay_test",
+    visibility = ["//tools/btc_offline:__pkg__"],
+    srcs = ["offline_replay/EvaluationReplayTest.cc"],
+    tags = ["manual"],
+    copts = copts(),
+    deps = [":metadata_replay_lib"],
+)

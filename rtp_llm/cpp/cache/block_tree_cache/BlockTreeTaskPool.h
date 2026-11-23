@@ -60,6 +60,9 @@ public:
     // Wait only for queued/running task bodies, including submitted completions.
     // External asynchronous transfers must be drained by their owner.
     void waitForIdle();
+    size_t pendingTaskCount() const {
+        return static_cast<size_t>(pending_tasks_.load());
+    }
     void shutdown();
 
     BlockTreeQueueSizes queueSizes() const;

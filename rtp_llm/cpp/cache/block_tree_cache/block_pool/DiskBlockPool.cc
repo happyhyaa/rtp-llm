@@ -125,6 +125,7 @@ bool DiskBlockPool::init() {
 
 BlockIOStatus DiskBlockPool::read(BlockIdxType block, void* dst, size_t bytes) {
     RTP_LLM_CHECK(initialized());
+    RTP_LLM_CHECK_WITH_INFO(config().allocate_storage, "metadata-only pool forbids payload IO");
     if (!validBlock(block)) {
         return BlockIOStatus::INVALID_BLOCK;
     }
@@ -140,6 +141,7 @@ BlockIOStatus DiskBlockPool::read(BlockIdxType block, void* dst, size_t bytes) {
 
 BlockIOStatus DiskBlockPool::write(BlockIdxType block, const void* src, size_t bytes) {
     RTP_LLM_CHECK(initialized());
+    RTP_LLM_CHECK_WITH_INFO(config().allocate_storage, "metadata-only pool forbids payload IO");
     if (!validBlock(block)) {
         return BlockIOStatus::INVALID_BLOCK;
     }
@@ -159,6 +161,7 @@ BlockIOStatus DiskBlockPool::prepareBatch(const BlockIdList&         blocks,
                                           size_t                     bytes_per_block,
                                           std::vector<Request>&      requests) const {
     RTP_LLM_CHECK(initialized());
+    RTP_LLM_CHECK_WITH_INFO(config().allocate_storage, "metadata-only disk pool forbids payload I/O");
     RTP_LLM_CHECK_WITH_INFO(blocks.size() == buffers.size(),
                             "disk block pool [%s] batch blocks/buffers size mismatch, blocks=[%zu] buffers=[%zu]",
                             poolName().c_str(),

@@ -2417,6 +2417,8 @@ bool CoordinatorCacheManager::doInit() {
         const int              group_id    = static_cast<int>(group_pool_configs.size());
         DeviceBlockPoolConfig  pool_config = DeviceBlockPoolConfigHelper::createConfigForGroup(config_, group);
         pool_config.offload_version_owner = offload_version_owner_;
+        if (config_.metadata_only)
+            pool_config.allocate_storage = false;
         const CacheGroupPolicy policy      = group.policy;
         if (policy.memory_placement == CacheMemoryPlacement::DEVICE) {
             pool_config.use_pinned_cpu_backing = allocation_type_ == AllocationType::HOST;
@@ -2545,7 +2547,8 @@ bool CoordinatorCacheManager::doInit() {
     }
 
 #if USING_CUDA || USING_ROCM
-    if (allocation_type_ == AllocationType::DEVICE && group_nums == 1 && !group_block_pools_.front()->isOffload()
+    if (!config_.metadata_only && allocation_type_ == AllocationType::DEVICE && group_nums == 1
+        && !group_block_pools_.front()->isOffload()
         && topology_groups.front().get().policy.group_type == CacheGroupType::FULL) {
         const GroupBase&               group         = topology_groups.front();
         const auto                     kv_tensors    = kv_cache_groups_.front()->allLayerCacheBase();
@@ -2759,6 +2762,14 @@ void CoordinatorCacheManager::blockBatchCopyByGroup(const std::vector<TaggedBloc
 
 void CoordinatorCacheManager::copyBlocksByRequestRow(const std::vector<GroupBlockIdPair>& copy_mapping) {
     if (copy_mapping.empty()) {
+        return;
+    }
+
+    if (config_.metadata_only) {
+        for (const auto& mapping : copy_mapping) {
+            const auto& pool = group_block_pools_.at(mapping.group_id);
+            RTP_LLM_CHECK(pool->isAllocated(mapping.src) && pool->isAllocated(mapping.dst));
+        }
         return;
     }
 

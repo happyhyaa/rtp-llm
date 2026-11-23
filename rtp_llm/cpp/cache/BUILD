@@ -233,6 +233,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":kv_cache_spec_type",
+        "//rtp_llm/models_py/bindings/core:type_convert",
         ":cache_types",
     ] + torch_deps(),
 )

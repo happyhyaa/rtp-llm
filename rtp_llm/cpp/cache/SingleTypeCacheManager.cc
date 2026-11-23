@@ -7,6 +7,8 @@
 namespace rtp_llm {
 
 bool SingleTypeCacheManager::init() {
+    if (!block_pool_->config().allocate_storage)
+        return true;
     if (block_pool_->isOffload()) {
         RTP_LLM_CHECK_WITH_INFO(block_pool_->allLayerOffloadStorage().size() == global_layer_to_local_layer.size(),
                                 "offload owner count does not match group layers");
