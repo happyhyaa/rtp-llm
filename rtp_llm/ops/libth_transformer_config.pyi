@@ -755,6 +755,7 @@ class KVCacheConfig:
     dsv4_fixed_pool_blocks: int
     dsv4_hca_state_pool_blocks: int
     block_tree_full_prefix_scan_interval_ms: int
+    btc_device_copy_backend: str
     block_tree_task_pool_size: int
     block_tree_transfer_worker_count: int
     block_tree_business_queue_max_size: int

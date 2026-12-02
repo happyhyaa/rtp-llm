@@ -536,6 +536,7 @@ PYBIND11_MODULE(libth_transformer_config, m) {
         .def_readwrite("reuse_cache", &KVCacheConfig::reuse_cache)
         .def_readwrite("enable_remote_cache", &KVCacheConfig::enable_remote_cache)
         .def_readwrite("enable_synthetic_kv_cache", &KVCacheConfig::enable_synthetic_kv_cache)
+        .def_readwrite("btc_device_copy_backend", &KVCacheConfig::btc_device_copy_backend)
         .def_readwrite("synthetic_kv_cache_auth_token", &KVCacheConfig::synthetic_kv_cache_auth_token)
         .def_readwrite("enable_device_cache", &KVCacheConfig::enable_device_cache)
         .def_readwrite("enable_crc", &KVCacheConfig::enable_crc)
@@ -655,7 +656,7 @@ PYBIND11_MODULE(libth_transformer_config, m) {
         .def(py::pickle(
             [](const KVCacheConfig& self) {
                 return py::make_tuple(std::string("KVCacheConfig"),
-                                      33,
+                                      34,
                                       self.reuse_cache,
                                       self.multi_task_prompt,
                                       self.multi_task_prompt_str,
@@ -745,7 +746,8 @@ PYBIND11_MODULE(libth_transformer_config, m) {
                                       self.memory_cache_pool_block_weights,
                                       self.disk_cache_pool_block_weights,
                                       self.enable_synthetic_kv_cache,
-                                      self.synthetic_kv_cache_auth_token);
+                                      self.synthetic_kv_cache_auth_token,
+                                      self.btc_device_copy_backend);
             },
             [](py::tuple t) {
                 // Pickle version ladder after merging main #1643 (dsv41 btc):
@@ -759,9 +761,11 @@ PYBIND11_MODULE(libth_transformer_config, m) {
                 //       (size 81).
                 // v24 and later share the v23 base fields. v32 omits the retired HOST ratio.
                 const auto extended_version = t.size() > 1 && py::isinstance<py::int_>(t[1]) ? t[1].cast<int>() : -1;
-                const bool has_v33_layout   = extended_version == 33 && t.size() == 89;
+                const bool has_v34_layout   = extended_version == 34 && t.size() == 90;
+                const bool has_v33_layout   = has_v34_layout || (extended_version == 33 && t.size() == 89);
+                const bool has_branch_backend = extended_version == 31 && t.size() == 89;
                 const bool has_v32_layout   = has_v33_layout || (extended_version == 32 && t.size() == 87);
-                const bool has_synthetic_fields = has_v33_layout || (extended_version == 30 && t.size() == 88);
+                const bool has_synthetic_fields = has_v33_layout || has_branch_backend || (extended_version == 30 && t.size() == 88);
                 // v29 appends staging counts to v28. The earlier staging branch appended them to v25.
                 const bool has_tier_weights = has_v32_layout || (extended_version == 31 && t.size() == 88);
                 const bool has_shared_pools = has_tier_weights || (extended_version == 30 && t.size() == 87);
@@ -990,7 +994,10 @@ PYBIND11_MODULE(libth_transformer_config, m) {
                 }
                 if (has_synthetic_fields) {
                     c.enable_synthetic_kv_cache     = t[tail++].cast<bool>();
-                    c.synthetic_kv_cache_auth_token = t[tail].cast<std::string>();
+                    c.synthetic_kv_cache_auth_token = t[tail++].cast<std::string>();
+                }
+                if (has_v34_layout || has_branch_backend) {
+                    c.btc_device_copy_backend = t[tail].cast<std::string>();
                 }
                 if (has_pool_weights_field) {
                     c.kv_cache_pool_block_weights = pool_weights_state[71].cast<std::string>();

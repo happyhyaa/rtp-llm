@@ -74,6 +74,12 @@ public:
     size_t diskTransferBytes() const {
         return disk_transfer_bytes_;
     }
+    bool usesCopyWorkspace() const {
+        return enable_crc_ || copy_backend_ != DeviceCopyBackend::Auto;
+    }
+    DeviceCopyBackend copyBackend() const {
+        return copy_backend_;
+    }
     bool crcEnabled() const {
         return enable_crc_;
     }
@@ -113,6 +119,7 @@ private:
     size_t                               eviction_block_bytes_{0};
     size_t                               storage_bytes_{0};
     size_t                               disk_transfer_bytes_{0};
+    DeviceCopyBackend                    copy_backend_{DeviceCopyBackend::Auto};
     bool                                 enable_crc_{false};
     bool                                 uses_physical_payload_geometry_{false};
 };

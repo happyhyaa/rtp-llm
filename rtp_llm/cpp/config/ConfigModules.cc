@@ -161,6 +161,7 @@ std::string KVCacheConfig::to_string() const {
         << disk_cache_linear_staging_block_count.value_or(disk_cache_staging_block_count) << "\n"
         << "memory_cache_max_descriptors_per_transfer_batch: " << memory_cache_max_descriptors_per_transfer_batch
         << "\n"
+        << "btc_device_copy_backend: " << btc_device_copy_backend << "\n"
         << "block_tree_task_pool_size: " << block_tree_task_pool_size << "\n"
         << "block_tree_transfer_worker_count: " << block_tree_transfer_worker_count << "\n"
         << "block_tree_business_queue_max_size: " << block_tree_business_queue_max_size << "\n"

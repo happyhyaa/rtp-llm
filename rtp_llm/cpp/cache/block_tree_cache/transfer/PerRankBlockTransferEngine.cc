@@ -49,7 +49,7 @@ TransferWorkLoop::StagingPools makeLoadStaging(const std::vector<GroupSetPtr>& g
     std::map<const DiskBlockPool*, std::set<CacheGroupType>> types_by_pool;
     for (const auto& group : groups) {
         if (!group || !group->diskPool() || group->devicePools().empty()
-            || (!group->crcEnabled() && !isPlainDeviceTransferGroup(*group)))
+            || (!group->usesCopyWorkspace() && !isPlainDeviceTransferGroup(*group)))
             continue;
         types_by_pool[group->diskPool().get()].insert(group->groupType());
     }
@@ -143,7 +143,7 @@ PerRankBlockTransferEngine::PerRankBlockTransferEngine(std::vector<GroupSetPtr> 
 
     std::vector<GroupSetPtr> crc_groups;
     for (const auto& group : group_sets_) {
-        if (group && group->crcEnabled() && !group->devicePools().empty()
+        if (group && group->usesCopyWorkspace() && !group->devicePools().empty()
             && (group->hostPool() || (enable_disk_cache && group->diskPool())))
             crc_groups.push_back(group);
     }
@@ -370,7 +370,7 @@ std::shared_ptr<TransferAsyncContext> PerRankBlockTransferEngine::executeBatch(T
     }
     if ((source == Tier::DISK || target == Tier::DISK) && !enable_disk_cache_)
         return invalidTransferContext(task);
-    if ((source == Tier::DEVICE || target == Tier::DEVICE) && !group_set->crcEnabled()
+    if ((source == Tier::DEVICE || target == Tier::DEVICE) && !group_set->usesCopyWorkspace()
         && !isPlainDeviceTransferGroup(*group_set))
         return invalidTransferContext(task);
     auto&      loops  = isLoadTransfer(source, target) ? load_loops_ : evict_loops_;

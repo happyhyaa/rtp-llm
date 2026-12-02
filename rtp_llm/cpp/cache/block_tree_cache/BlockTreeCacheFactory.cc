@@ -58,7 +58,7 @@ void validateTransferGroups(const std::vector<GroupSetPtr>& groups, bool enable_
             && (pools.size() != group->groupTags().size()
                 || std::any_of(pools.begin(), pools.end(), [](const auto& pool) { return !pool; })))
             throw std::invalid_argument("invalid transfer member pools");
-        if (group->payloadBytes() && !pools.empty() && (group->hostPool() || (enable_disk_cache && group->diskPool())) && !group->crcEnabled()
+        if (group->payloadBytes() && !pools.empty() && (group->hostPool() || (enable_disk_cache && group->diskPool())) && !group->usesCopyWorkspace()
             && !isPlainDeviceTransferGroup(*group))
             throw std::invalid_argument("plain device transfers require raw storage and one accelerator per group");
     }
@@ -312,6 +312,10 @@ BlockTreeCacheLayoutPtr planBlockTreeCacheLayout(const CacheConfig&   cache_conf
     if (!buildBlockTreeGroupMembers(cache_config, layout->group_members)) {
         return nullptr;
     }
+    const auto backend = parseDeviceCopyBackend(kv_cache_config.btc_device_copy_backend);
+    const bool local_transfer = kv_cache_config.enable_memory_cache || kv_cache_config.enable_disk_cache;
+    if (local_transfer && backend != DeviceCopyBackend::Auto && !CrcCopyWorkspace::available())
+        throw std::invalid_argument("explicit BTC device copy backend requires CUDA 13");
     const bool crc_requested =
         (kv_cache_config.enable_memory_cache || kv_cache_config.enable_disk_cache) && kv_cache_config.enable_crc;
     const bool enable_crc = crc_requested && CrcCopyWorkspace::available();
@@ -323,7 +327,8 @@ BlockTreeCacheLayoutPtr planBlockTreeCacheLayout(const CacheConfig&   cache_conf
                                       kCopyAlignment;
     layout->backing_layouts.reserve(layout->group_members.size());
     for (const auto& members : layout->group_members) {
-        auto backing_layout = computeBlockTreeBackingLayout(cache_config, members, enable_crc, pool_alignment);
+        auto backing_layout = computeBlockTreeBackingLayout(cache_config, members, enable_crc, pool_alignment,
+                                                           local_transfer ? backend : DeviceCopyBackend::Auto);
         if (backing_layout.payload_bytes > 0) {
             const auto local = std::find_if(members.begin(), members.end(), [&](const auto& tag) {
                 return !cache_config.layerIdsForGroup(tag).empty();

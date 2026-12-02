@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "rtp_llm/cpp/cache/CacheConfig.h"
+#include "rtp_llm/models_py/bindings/CrcBlockCopy.h"
 
 namespace rtp_llm {
 
@@ -62,13 +63,17 @@ struct BackingLayout {
     size_t storage_bytes{0};
     size_t pool_stride{0};
     bool   crc_enabled{false};
+    DeviceCopyBackend copy_backend{DeviceCopyBackend::Auto};
 };
+
+DeviceCopyBackend parseDeviceCopyBackend(const std::string& name);
 
 bool          buildBlockTreeGroupMembers(const CacheConfig& config, std::vector<std::vector<std::string>>& members);
 BackingLayout computeBlockTreeBackingLayout(const CacheConfig&              config,
                                             const std::vector<std::string>& members,
                                             bool                            enable_crc,
-                                            size_t                          alignment);
+                                            size_t                          alignment,
+                                            DeviceCopyBackend               backend = DeviceCopyBackend::Auto);
 
 // Shared by pre-allocation budgeting and WorkLoop construction.
 inline constexpr size_t kDefaultCrcSlotsPerWorkLoop = 8;

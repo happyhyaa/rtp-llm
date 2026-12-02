@@ -437,6 +437,7 @@ class GenerateConfigTest(TestCase):
             "BLOCK_TREE_FULL_PREFIX_SCAN_INTERVAL_MS": "5000",
             "BLOCK_TREE_TASK_POOL_SIZE": "6",
             "BLOCK_TREE_TRANSFER_WORKER_COUNT": "7",
+            "BTC_DEVICE_COPY_BACKEND": "3d",
             "BLOCK_TREE_BUSINESS_QUEUE_MAX_SIZE": "211",
             "BLOCK_TREE_TRANSFER_QUEUE_MAX_SIZE": "307",
             "HOST_CACHE_EVICT_MAX_PENDING_BYTES": "83886080",
@@ -456,6 +457,7 @@ class GenerateConfigTest(TestCase):
         py_env_configs: PyEnvConfigs = setup_args()
         config = py_env_configs.kv_cache_config
 
+        self.assertEqual(config.btc_device_copy_backend, "3d")
         self.assertTrue(config.enable_disk_cache)
         self.assertEqual(config.disk_cache_paths, "/tmp/cache-a,/tmp/cache-b")
         self.assertEqual(config.disk_cache_size_mb, 4096)
@@ -492,6 +494,7 @@ class GenerateConfigTest(TestCase):
     def test_kv_cache_strategy_defaults_are_rollback_safe(self):
         config = PyEnvConfigs().kv_cache_config
 
+        self.assertEqual(config.btc_device_copy_backend, "auto")
         self.assertTrue(config.enable_crc)
         self.assertEqual(config.block_tree_task_pool_size, 4)
         self.assertEqual(config.block_tree_transfer_worker_count, 2)
@@ -769,8 +772,8 @@ class GenerateConfigTest(TestCase):
         config.block_tree_disk_evict_high_watermark_ratio = 0.83
 
         state = config.__getstate__()
-        self.assertEqual(len(state), 89)
-        self.assertEqual(state[:2], ("KVCacheConfig", 33))
+        self.assertEqual(len(state), 90)
+        self.assertEqual(state[:2], ("KVCacheConfig", 34))
 
         restored = pickle.loads(pickle.dumps(config))
         self.assertEqual(restored.disk_cache_staging_block_count, 8)

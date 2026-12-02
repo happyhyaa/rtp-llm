@@ -177,6 +177,7 @@ void GroupSet::initialize(size_t                               group_set_id,
     if (disk_pool_ && physical_payload_bytes && !disk_transfer_bytes_) {
         disk_transfer_bytes_ = disk_pool_->strideBytes();
     }
+    copy_backend_         = backing_layout.copy_backend;
     enable_crc_           = backing_layout.crc_enabled;
     storage_bytes_        = backing_layout.storage_bytes == 0 ? physical_payload_bytes : backing_layout.storage_bytes;
 }

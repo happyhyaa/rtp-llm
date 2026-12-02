@@ -139,8 +139,8 @@ class KVCacheConfigPickleTest(TestCase):
         config.reserve_block_ratio = 9
         config.kv_cache_event_instance_group = "weighted-pools"
         state = config.__getstate__()
-        self.assertEqual(state[:2], ("KVCacheConfig", 33))
-        self.assertEqual(len(state), 89)
+        self.assertEqual(state[:2], ("KVCacheConfig", 34))
+        self.assertEqual(len(state), 90)
         self.assertEqual(state[79], config.kv_cache_pool_block_weights)
         self.assertTrue(state[78])
 
@@ -179,8 +179,8 @@ class KVCacheConfigPickleTest(TestCase):
         config.enable_synthetic_kv_cache = True
         config.synthetic_kv_cache_auth_token = "pickle-secret"
         state = config.__getstate__()
-        self.assertEqual(state[:2], ("KVCacheConfig", 33))
-        self.assertEqual(len(state), 89)
+        self.assertEqual(state[:2], ("KVCacheConfig", 34))
+        self.assertEqual(len(state), 90)
         self.assertEqual(state[87:89], (True, "pickle-secret"))
         restored = pickle.loads(pickle.dumps(config))
         self.assertTrue(restored.enable_synthetic_kv_cache)
@@ -253,8 +253,8 @@ class KVCacheConfigPickleTest(TestCase):
                 config.kv_cache_pool_block_weights = '{"full":7,"linear":2}'
                 state = config.__getstate__()
                 v22_state = _version_twenty_two_state(config)
-                self.assertEqual(len(state), 89)
-                self.assertEqual(state[:2], ("KVCacheConfig", 33))
+                self.assertEqual(len(state), 90)
+                self.assertEqual(state[:2], ("KVCacheConfig", 34))
                 self.assertEqual(state[63:68], tuple(BASE_EVENT_FIELD_VALUES.values()))
                 self.assertIs(state[68], enable_crc)
                 self.assertEqual(state[76], 6)
@@ -292,6 +292,21 @@ class KVCacheConfigPickleTest(TestCase):
                 self.assertIs(restored_crc_only.enable_crc, enable_crc)
                 self.assertFalse(restored_crc_only.enable_linear_cache_reclaim)
                 self.assertEqual(restored_crc_only.kv_cache_pool_block_weights, "")
+
+    def test_copy_backend_round_trip_and_older_layouts(self):
+        config = KVCacheConfig()
+        for backend in ("auto", "staged", "3d"):
+            config.btc_device_copy_backend = backend
+            self.assertEqual(pickle.loads(pickle.dumps(config)).btc_device_copy_backend, backend)
+        state = config.__getstate__()
+        previous = KVCacheConfig.__new__(KVCacheConfig)
+        previous.__setstate__((state[0], 33, *state[2:89]))
+        self.assertEqual(previous.btc_device_copy_backend, "auto")
+
+        legacy = _version_thirty_one_state(config)
+        branch = KVCacheConfig.__new__(KVCacheConfig)
+        branch.__setstate__((state[0], 31, *legacy[2:86], *state[87:]))
+        self.assertEqual(branch.__getstate__(), state)
 
     def test_previous_versions_use_default_pending_budget(self):
         source = KVCacheConfig()

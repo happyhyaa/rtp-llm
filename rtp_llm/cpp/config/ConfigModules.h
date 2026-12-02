@@ -187,6 +187,7 @@ struct KVCacheConfig {
 
     std::string            block_tree_last_tier_evict_strategy             = "on_demand";
     int64_t                device_cache_evict_max_pending_bytes            = 0;
+    std::string            btc_device_copy_backend                         = "auto";
     int64_t                memory_cache_max_descriptors_per_transfer_batch = 32;
     int64_t                host_cache_evict_max_pending_bytes              = 100 * 1024 * 1024;
     int64_t                disk_cache_staging_block_count                  = 128;
