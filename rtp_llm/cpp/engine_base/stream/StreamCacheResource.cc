@@ -532,6 +532,11 @@ std::shared_ptr<AsyncContext> StreamCacheResource::takeLoadCompletionContext() {
     return allocator_load_context_;
 }
 
+bool StreamCacheResource::hasDeferredKvAllocation() const {
+    const auto context = std::dynamic_pointer_cast<LoadAsyncContext>(allocator_load_context_);
+    return context && context->needBackendMatch();
+}
+
 bool StreamCacheResource::loadCacheDone() {
     if (allocator_load_context_) {
         if (!allocator_load_context_->done()) {

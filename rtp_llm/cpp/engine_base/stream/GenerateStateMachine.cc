@@ -78,9 +78,13 @@ void GenerateStateMachine::handleWaiting(bool prepare_prefill) {
                 stream_cache_resource_->reportMallocRetry();
                 return;
             }
-            const bool exceeds_kv_capacity = prepare_prefill && absl::IsResourceExhausted(result);
-            error_info =
-                ErrorInfo(ErrorCode::MALLOC_FAILED, exceeds_kv_capacity ? std::string(result.message()) : "LACK MEM");
+            if (prepare_prefill && absl::IsResourceExhausted(result)) {
+                const auto* stream = stream_cache_resource_->stream();
+                RTP_LLM_LOG_WARNING("Prefill KV capacity exceeded: request_id=%ld reason=%s",
+                                    stream ? stream->streamId() : -1L,
+                                    std::string(result.message()).c_str());
+            }
+            error_info = ErrorInfo(ErrorCode::MALLOC_FAILED, "LACK MEM");
             status.store(StreamState::FINISHED, std::memory_order_release);
             releaseResource();
             return;

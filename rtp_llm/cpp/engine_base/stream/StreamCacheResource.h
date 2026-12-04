@@ -53,6 +53,7 @@ public:
     }
     bool                        asyncLoadCache();
     bool                        loadCacheDone();
+    bool                        hasDeferredKvAllocation() const;
     // Register one scheduler wakeup per allocator load without owning its lifetime.
     std::shared_ptr<AsyncContext> takeLoadCompletionContext();
 

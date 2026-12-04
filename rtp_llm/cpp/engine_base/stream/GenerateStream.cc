@@ -1129,8 +1129,8 @@ StreamState GenerateStream::moveToNext() {
     return advanceState(false);
 }
 
-StreamState GenerateStream::preparePrefill() {
-    return advanceState(true);
+StreamState GenerateStream::preparePrefill(bool* allocation_resolved) {
+    return advanceState(true, allocation_resolved);
 }
 
 bool GenerateStream::claimForExecution(int64_t claim_time_us) {
@@ -1153,7 +1153,7 @@ bool GenerateStream::claimForExecution(int64_t claim_time_us) {
     return true;
 }
 
-StreamState GenerateStream::advanceState(bool prepare_prefill) {
+StreamState GenerateStream::advanceState(bool prepare_prefill, bool* allocation_resolved) {
     // Most MTP rounds can execute from the immutable device page-table
     // snapshot while the previous host commit is in flight.  A page-capacity
     // boundary is different: the allocator must append blocks to the mutable
@@ -1175,8 +1175,16 @@ StreamState GenerateStream::advanceState(bool prepare_prefill) {
             reportEventWithoutLock(StreamEvents::PrefillPreparationStarted);
             recordCanRunTime();  // Preserve the old worker-start timestamp and metric names.
         }
-        state = generate_status_->moveToNext(prepare_prefill);
+        const bool was_deferred = allocation_resolved && old_status == StreamState::LOADING_CACHE
+                                  && stream_cache_resource_->hasDeferredKvAllocation();
+        state                 = generate_status_->moveToNext(prepare_prefill);
         const auto new_status = getStatus();
+        if (allocation_resolved) {
+            // Deferred materialization may finish while media preparation still holds LOADING_CACHE.
+            *allocation_resolved = new_status == StreamState::LOADING_CACHE
+                                   && (old_status == StreamState::WAITING || was_deferred)
+                                   && !stream_cache_resource_->hasDeferredKvAllocation();
+        }
         if (old_status == StreamState::LOADING_CACHE && new_status != StreamState::LOADING_CACHE
             && cache_exposed_wait_start_us_ > 0) {
             const auto now_us = autil::TimeUtility::currentTimeInMicroSeconds();

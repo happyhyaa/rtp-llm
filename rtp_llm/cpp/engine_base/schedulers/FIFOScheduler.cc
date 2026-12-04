@@ -684,7 +684,8 @@ void FIFOScheduler::evaluateWaitingGroupQueue(bool retry_capacity, bool pipeline
     }
 
     StreamGroup  admitted_streams;
-    const size_t inited_kv_streams       = max_inited_kv_cache_streams_ > 0 ? countInitedKVCacheStreams() : 0;
+    const size_t stream_limit            = pipeline ? prefillLoadStreamLimit() : max_inited_kv_cache_streams_;
+    const size_t inited_kv_streams       = stream_limit > 0 ? countInitedKVCacheStreams() : 0;
     size_t       newly_inited_kv_streams = 0;
     for (auto it = group.begin(); it != group.end();) {
         auto  current = it++;
@@ -702,8 +703,7 @@ void FIFOScheduler::evaluateWaitingGroupQueue(bool retry_capacity, bool pipeline
             continue;
         }
         const bool already_inited_kv = stream->curBlocksNum() > 0;
-        if (max_inited_kv_cache_streams_ > 0 && !already_inited_kv
-            && inited_kv_streams + newly_inited_kv_streams >= max_inited_kv_cache_streams_) {
+        if (stream_limit > 0 && !already_inited_kv && inited_kv_streams + newly_inited_kv_streams >= stream_limit) {
             if (pipeline) {
                 break;
             }
@@ -997,7 +997,8 @@ bool FIFOScheduler::dispatchPrefillLoads(bool retry_capacity) {
     }
     // Keep one ordinary load wave while group traffic is queued. A group
     // already waiting for I/O leaves spare load capacity available to that wave.
-    if (!waiting_group_queue_.empty() && (!cache_ready_streams_.empty() || prefill_load_reserved_ != 0)) {
+    if (prefill_kv_waiting_streams_.empty() && !waiting_group_queue_.empty()
+        && (!cache_ready_streams_.empty() || prefill_load_reserved_ != 0)) {
         return false;
     }
     // Cache residency has its own budget and can cover requests beyond the queued batch.
@@ -1016,6 +1017,7 @@ bool FIFOScheduler::dispatchPrefillLoads(bool retry_capacity) {
         const auto& stream   = *current;
         if (!fitsPrefillTokenLimits(0, 0, 0, 0, stream, 0)) {
             rejectIneligiblePrefill(stream);
+            clearPrefillKvHead(stream);
             waiters.erase(current);
             continue;
         }
@@ -1038,6 +1040,7 @@ bool FIFOScheduler::dispatchPrefillLoads(bool retry_capacity) {
         inited += !already_inited;
         ++prefill_load_reserved_;
         RTP_LLM_CHECK(prefill_load_reserved_streams_.insert(stream.get()).second);
+        prefill_loads_awaiting_kv_.insert(stream.get());
         if (retrying) {
             prefill_kv_head_ = stream;
         }
@@ -1093,6 +1096,7 @@ struct FIFOScheduler::PrefillLoadUpdate {
     StreamGroup                                     deferred_jobs;
     StreamGroup                                     finished;
     std::optional<uint64_t>                         first_blocked_generation;
+    std::vector<GenerateStreamPtr>                  allocated;
     std::vector<std::pair<GenerateStreamPtr, bool>> loading_changes;
     int64_t                                         admitted_rows   = 0;
     int64_t                                         admitted_tokens = 0;
@@ -1106,7 +1110,7 @@ struct FIFOScheduler::PrefillLoadUpdate {
 
 void FIFOScheduler::publishPrefillLoadUpdate(PrefillLoadUpdate& update) {
     if (update.ready.empty() && update.blocked.empty() && update.finished.empty() && update.loading_changes.empty()
-        && update.admitted_rows == 0) {
+        && update.allocated.empty() && update.admitted_rows == 0) {
         return;
     }
     bool schedule;
@@ -1126,15 +1130,19 @@ void FIFOScheduler::publishPrefillLoadUpdate(PrefillLoadUpdate& update) {
         }
         const size_t resolved =
             update.ready.size() + update.blocked.size() + update.finished.size() + update.deferred_jobs.size();
-        schedule = resolved || loading_changed || update.admitted_rows;
+        schedule = resolved || loading_changed || !update.allocated.empty() || update.admitted_rows;
+        for (const auto& stream : update.allocated) {
+            prefill_loads_awaiting_kv_.erase(stream.get());
+            clearPrefillKvHead(stream);
+        }
         last_admitted_context_batch_size_ += update.admitted_rows;
         last_admitted_context_token_size_ += update.admitted_tokens;
         for (const auto* resolved_streams : {&update.ready, &update.blocked, &update.finished, &update.deferred_jobs}) {
             for (const auto& stream : *resolved_streams) {
                 RTP_LLM_CHECK(prefill_load_reserved_streams_.erase(stream.get()) == 1);
-                if (resolved_streams != &update.blocked && resolved_streams != &update.deferred_jobs
-                    && prefill_kv_head_.lock() == stream) {
-                    prefill_kv_head_.reset();
+                prefill_loads_awaiting_kv_.erase(stream.get());
+                if (resolved_streams == &update.ready || resolved_streams == &update.finished) {
+                    clearPrefillKvHead(stream);
                 }
             }
         }
@@ -1148,11 +1156,11 @@ void FIFOScheduler::publishPrefillLoadUpdate(PrefillLoadUpdate& update) {
             if (head == update.blocked.front()) {
                 prefill_kv_waiting_streams_.splice(prefill_kv_waiting_streams_.begin(), update.blocked);
             } else {
-                if (!head || head->getStatus() == StreamState::FINISHED) {
-                    prefill_kv_head_ = update.blocked.front();
-                }
                 prefill_kv_waiting_streams_.splice(prefill_kv_waiting_streams_.end(), update.blocked);
-                // Another in-flight load can fail before the current head's retry is attempted.
+                if (!head || head->getStatus() == StreamState::FINISHED) {
+                    prefill_kv_head_ = prefill_kv_waiting_streams_.front();
+                }
+                // A deferred storage load can fail materialization before the head retries.
                 if (!update.deferred_jobs.empty() && head == update.deferred_jobs.front()) {
                     prefill_kv_waiting_streams_.splice(
                         prefill_kv_waiting_streams_.begin(), update.deferred_jobs, update.deferred_jobs.begin());
@@ -1172,6 +1180,7 @@ void FIFOScheduler::publishPrefillLoadUpdate(PrefillLoadUpdate& update) {
         cond_.notify_all();
     }
     update.finished.clear();
+    update.allocated.clear();
     update.loading_changes.clear();
     update.first_blocked_generation.reset();
     update.admitted_rows   = 0;
@@ -1184,7 +1193,11 @@ StreamState FIFOScheduler::advancePrefillLoad(const GenerateStreamPtr& stream, P
     }
     const bool observe_initial_load = metrics_reporter_ && stream->getStatus() == StreamState::WAITING
                                       && !stream->hasEvent(StreamEvents::LoadInitiated);
-    const auto state = stream->preparePrefill();
+    bool       allocation_resolved = false;
+    const auto state               = stream->preparePrefill(&allocation_resolved);
+    if (allocation_resolved) {
+        update.allocated.push_back(stream);
+    }
     if (observe_initial_load && stream->hasEvent(StreamEvents::LoadInitiated)) {
         ++update.admitted_rows;
         update.admitted_tokens += stream->contextLength();
@@ -1444,13 +1457,25 @@ void FIFOScheduler::pruneInvalidQueuedPrefill(QueuedPrefillBatch& discarded) {
     }
 }
 
+void FIFOScheduler::clearPrefillKvHead(const GenerateStreamPtr& stream) {
+    if (prefill_kv_head_.lock() == stream) {
+        prefill_kv_head_.reset();
+    }
+}
+
 bool FIFOScheduler::retireInvalidPrefill() {
     bool       ready_retired = false;
     const auto retire_error  = [](const GenerateStreamPtr& stream) {
         return stream->checkTimeoutAndHasError() && stream->moveToNext() == StreamState::FINISHED;
     };
     waiting_streams_.remove_if(retire_error);
-    prefill_kv_waiting_streams_.remove_if(retire_error);
+    prefill_kv_waiting_streams_.remove_if([&](const GenerateStreamPtr& stream) {
+        if (!retire_error(stream)) {
+            return false;
+        }
+        clearPrefillKvHead(stream);
+        return true;
+    });
     for (auto* groups : {&waiting_group_queue_, &loading_cache_group_queue_}) {
         for (auto it = groups->begin(); it != groups->end();) {
             it->remove_if([&](const GenerateStreamPtr& stream) {
@@ -1504,7 +1529,7 @@ void FIFOScheduler::preparePrefillGroup(bool retry_capacity) {
         prefer_group_next_ = prefill_load_reserved_ > reserved_before;
     }
     if (!waiting_for_kv && new_streams_.empty() && (prefer_group_next_ || cache_ready_streams_.empty())
-        && prefill_load_reserved_ == 0 && !waiting_group_queue_.empty() && !prefill_serial_load_pending_
+        && prefill_loads_awaiting_kv_.empty() && !waiting_group_queue_.empty() && !prefill_serial_load_pending_
         && !std::any_of(cache_ready_streams_.begin(), cache_ready_streams_.end(), needsLocalContinuation)) {
         const auto& next_group = waiting_group_queue_.front();
         if (!std::any_of(next_group.begin(), next_group.end(), needsLocalContinuation)

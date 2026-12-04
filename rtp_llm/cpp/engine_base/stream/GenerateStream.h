@@ -396,7 +396,7 @@ public:
         return reserve_step_;
     }
     StreamState moveToNext();
-    StreamState preparePrefill();
+    StreamState preparePrefill(bool* allocation_resolved = nullptr);
     bool claimForExecution(int64_t claim_time_us);
 
     virtual StreamState getStatus() const;
@@ -979,7 +979,7 @@ protected:
     // same mutex to commit accepted tokens/cache swaps.  Decide whether a
     // capacity-boundary join is needed before taking mutex_.
     bool needsAsyncBookkeepingJoinForKvReservation() const;
-    StreamState advanceState(bool prepare_prefill);
+    StreamState advanceState(bool prepare_prefill, bool* allocation_resolved = nullptr);
 
     // Consumer-visible state is read and written under mutex_. Public readers
     // acquire the lock; already-locked engine paths use these helpers.

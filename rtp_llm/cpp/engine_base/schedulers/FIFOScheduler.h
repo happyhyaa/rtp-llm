@@ -131,6 +131,7 @@ private:
     void        publishPrefillLoadUpdate(PrefillLoadUpdate& update);
     StreamState advancePrefillLoad(const GenerateStreamPtr& stream, PrefillLoadUpdate& update);
     void        watchPrefillLoad(const GenerateStreamPtr& stream);
+    void        clearPrefillKvHead(const GenerateStreamPtr& stream);
 
     // Scheduler thread, with lock_ held.
     void                                       waitForPrefillScheduling(std::unique_lock<std::mutex>&                        lock,
@@ -201,8 +202,10 @@ private:
     StreamGroup                                  prefill_kv_waiting_streams_;
     size_t                                       prefill_load_reserved_ = 0;
     std::unordered_set<const GenerateStream*>    prefill_load_reserved_streams_;
-    std::weak_ptr<GenerateStream>                prefill_kv_head_;
-    bool                                         prefill_serial_load_pending_ = false;
+    // Subset of reservations with an unattempted or deferred KV allocation.
+    std::unordered_set<const GenerateStream*> prefill_loads_awaiting_kv_;
+    std::weak_ptr<GenerateStream>             prefill_kv_head_;
+    bool                                      prefill_serial_load_pending_ = false;
     // Load Worker publishes under lock_ alongside the reservation count.
     std::unordered_set<GenerateStreamPtr> prefill_loading_cache_streams_;
 
