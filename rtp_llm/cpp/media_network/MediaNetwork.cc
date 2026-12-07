@@ -908,7 +908,7 @@ public:
                         start_direct(job);
                 });
                 // Only proxy DNS and segmented responses need blocking workers.
-                for (int i = 0; i < std::min(lane.slots, 8); ++i)
+                for (int i = 0; i < lane.slots; ++i)
                     workers_.emplace_back([this, &lane] { work(lane); });
             }
         } catch (...) {
