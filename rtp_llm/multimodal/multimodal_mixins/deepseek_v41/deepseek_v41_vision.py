@@ -1505,6 +1505,9 @@ class DeepSeekV41VisionEmbedding(nn.Module, MultiModalEmbeddingInterface):
                         source_identity = ImageSourceIdentity.from_bytes(source)
                 try:
                     with Image.open(payload) as image:
+                        # Transparency is composited inside _rgb_tensor /
+                        # preprocess_image (image_convert.convert_image_mode);
+                        # both branches below consume PIL images directly.
                         config = media.mm_preprocess_config
                         grid_size = (
                             (config.width, config.height)

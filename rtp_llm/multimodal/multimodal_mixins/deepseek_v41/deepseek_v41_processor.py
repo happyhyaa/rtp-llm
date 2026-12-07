@@ -23,6 +23,7 @@ from rtp_llm.config.mm_download_domains import check_download_urls
 from rtp_llm.config.py_config_modules import VitConfig
 from rtp_llm.metrics import AccMetrics, GaugeMetrics
 from rtp_llm.models_py.modules.dsv41.vision_preprocess_tables import resize_geometry
+from rtp_llm.multimodal.image_convert import convert_image_mode
 from rtp_llm.multimodal.mm_error_messages import MMErr, media_error_detail
 from rtp_llm.multimodal.vit_metrics import (
     VIT_PHASE_METRICS,
@@ -341,8 +342,11 @@ def preprocess_image(
     grid: tuple[int, int, int, int] | None = None,
 ):
     # Pillow decodes lazily; conversion must be inside the decode timer.
+    # Composite transparency onto white instead of dropping the alpha channel:
+    # transparent (0,0,0,0) pixels would otherwise render as black and hide
+    # dark line art (matches the official API and vLLM >= v0.9.0 behavior).
     with vit_preprocess_timer(GaugeMetrics.VIT_IMAGE_DECODE_RT_US_METRIC, _METRIC_TAGS):
-        image = image.convert("RGB")
+        image = convert_image_mode(image, "RGB")
     with vit_preprocess_timer(GaugeMetrics.VIT_IMAGE_RESIZE_RT_US_METRIC, _METRIC_TAGS):
         llm_h, llm_w, best_height, best_width = grid or plan_image_grid(
             *image.size, config
@@ -378,10 +382,14 @@ def preprocess_image(
 
 
 def _rgb_tensor(image: Image.Image) -> torch.Tensor:
-    """Decode/convert on CPU and own the RGB bytes before closing the image."""
+    """Decode/convert on CPU and own the RGB bytes before closing the image.
+
+    Uses the transparency-aware conversion so RGBA inputs are composited
+    onto white rather than dropped to black.
+    """
     with vit_preprocess_timer(GaugeMetrics.VIT_IMAGE_DECODE_RT_US_METRIC, _METRIC_TAGS):
         return torch.from_numpy(
-            np.array(image.convert("RGB"), dtype=np.uint8, copy=True)
+            np.array(convert_image_mode(image, "RGB"), dtype=np.uint8, copy=True)
         )
 
 
