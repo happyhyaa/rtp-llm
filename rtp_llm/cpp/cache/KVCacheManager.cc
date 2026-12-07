@@ -1767,16 +1767,18 @@ void KVCacheManager::initCacheEventPublisher(std::shared_ptr<KVCacheEventReporte
         publisher_config.enable_vipserver     = kv_cache_config_.kvcm_enable_vipserver;
         publisher_config.vipserver_domain     = kv_cache_config_.kvcm_vipserver_domain;
         publisher_config.server_address       = kv_cache_config_.kvcm_server_address;
-        std::optional<KVCacheEventPublisherContext> control_context;
-        std::optional<bool>                         control_merge_full_specs;
+        KVCacheEventPublisherContext publisher_context;
+        publisher_context.instance_group = resolveKVCacheEventInstanceGroup(
+            kv_cache_config_.kv_cache_event_instance_group, kv_cache_config_.kvcm_instance_group);
+        publisher_context.instance_id = kv_cache_config_.kv_cache_event_instance_id;
+        std::optional<bool> control_merge_full_specs;
 #ifdef RTP_LLM_USE_REMOTE_KV_CACHE
         if (const auto backend = std::dynamic_pointer_cast<KVCMStorageBackend>(block_tree_cache_->storageBackend())) {
             if (const auto control = backend->controlConfig()) {
-                control_context.emplace();
-                control_merge_full_specs                   = control->merge_full_specs;
-                control_context->instance_group            = control->instance_group;
-                control_context->instance_id               = control->instance_id;
-                control_context->register_instance_request = control->register_instance_request;
+                control_merge_full_specs                    = control->merge_full_specs;
+                publisher_context.instance_group            = control->instance_group;
+                publisher_context.instance_id               = control->instance_id;
+                publisher_context.register_instance_request = control->register_instance_request;
                 publisher_config.enable_vipserver          = control->enable_vipserver;
                 publisher_config.vipserver_domain          = control->vipserver_domain;
                 publisher_config.server_addresses          = control->addresses;
@@ -1787,7 +1789,8 @@ void KVCacheManager::initCacheEventPublisher(std::shared_ptr<KVCacheEventReporte
         if (!publisher_type.empty() && publisher_type != "none" && !publish_cache_events) {
             RTP_LLM_LOG_WARNING("unknown HBM event publisher type=%s; cache events disabled", publisher_type.c_str());
         }
-        if (!publish_cache_events && !control_context) {
+        const bool has_backend_registration = !publisher_context.register_instance_request.empty();
+        if (!publish_cache_events && !has_backend_registration) {
             return;
         }
         if (!kv_cache_config_.reuse_cache || !kv_cache_config_.enable_device_cache) {
@@ -1823,7 +1826,7 @@ void KVCacheManager::initCacheEventPublisher(std::shared_ptr<KVCacheEventReporte
             full_group_tags.push_back("indexer_kv_c2");
         }
         const auto& group_sets = block_tree_cache_->groupSets();
-        // Remote payload and HBM event registration must expose the same effective wire specs.
+        // HBM reports follow the backend's FULL merge decision.
         // Event-only deployments keep the local GroupSet geometry fallback.
         const bool merge_full_specs =
             control_merge_full_specs.has_value() ?
@@ -1851,11 +1854,6 @@ void KVCacheManager::initCacheEventPublisher(std::shared_ptr<KVCacheEventReporte
                 reuse_group_tags.end());
         }
 
-        KVCacheEventPublisherContext publisher_context;
-        publisher_context.instance_group = resolveKVCacheEventInstanceGroup(
-            kv_cache_config_.kv_cache_event_instance_group,
-            control_context ? control_context->instance_group : kv_cache_config_.kvcm_instance_group);
-        publisher_context.instance_id  = kv_cache_config_.kv_cache_event_instance_id;
         publisher_context.host_ip_port = kv_cache_config_.kv_cache_event_host_ip_port;
         publisher_context.model_name   = runtime_config_.model_name;
         publisher_context.dtype        = getDataTypeStr(config_.dtype);
@@ -1881,19 +1879,15 @@ void KVCacheManager::initCacheEventPublisher(std::shared_ptr<KVCacheEventReporte
             !publisher_context.instance_group.empty() && !publisher_context.instance_id.empty()
             && !publisher_context.host_ip_port.empty() && !publisher_context.model_name.empty()
             && !publisher_context.dtype.empty() && publisher_context.block_size_tokens > 0
-            && !publisher_context.specs.empty() && publisher_config.snapshot_interval_ms > 0
-            && (!control_context || publisher_context.instance_group == control_context->instance_group);
+            && !publisher_context.specs.empty() && publisher_config.snapshot_interval_ms > 0;
         if (!publish_cache_events || !valid_event_context) {
-            if (!control_context) {
+            if (!has_backend_registration) {
                 return;
             }
             if (publisher_type == "kvcm") {
                 RTP_LLM_LOG_WARNING("HBM event publishing unavailable; retaining KVCM control heartbeats");
             }
-            publisher_context              = std::move(*control_context);
-            publisher_context.host_ip_port = kv_cache_config_.kv_cache_event_host_ip_port;
-            publisher_context.dp_rank      = static_cast<int32_t>(parallelism_config_.dp_rank);
-            publish_cache_events           = false;
+            publish_cache_events = false;
         }
         publisher_config.publish_cache_events = publish_cache_events;
 
