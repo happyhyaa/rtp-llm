@@ -172,7 +172,8 @@ private:
                                                    Tier                  tier,
                                                    bool                  force_drop             = false,
                                                    EvictionBatchContext* eviction_batch_context = nullptr,
-                                                   EvictionVictimTrigger trigger = EvictionVictimTrigger::WATERMARK);
+                                                   EvictionVictimTrigger trigger = EvictionVictimTrigger::WATERMARK,
+                                                   EvictionHeap::ParentCandidateCursor* cursor = nullptr);
     bool canReclaimDeviceDrop(const TransferDescriptor& desc, EvictionBatchContext* eviction_batch_context) const;
     void logZeroDeviceReclaimLocked(size_t group_set_id,
                                     size_t member_group_id,
