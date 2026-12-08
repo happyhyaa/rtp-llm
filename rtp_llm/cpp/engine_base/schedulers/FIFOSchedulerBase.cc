@@ -96,7 +96,11 @@ absl::Status FIFOSchedulerBase::enqueue(const GenerateStreamPtr& stream) {
     }
     stream->recordSchedulerEnqueueTime(autil::TimeUtility::currentTimeInMicroSeconds());
     {
-        std::unique_lock<std::mutex> lock(lock_);
+        std::unique_lock<std::mutex> lock(lock_, std::defer_lock);
+        {
+            RTP_LLM_PROFILE_SCOPE("scheduler.enqueue_lock_wait");
+            lock.lock();
+        }
         if (pd_sep_config_.role_type == RoleType::PREFILL && stop_) {
             lock.unlock();
             stream->reportError(ErrorCode::CANCELLED, "scheduler stopped");

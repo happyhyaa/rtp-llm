@@ -90,7 +90,6 @@ private:
 private:
     FIFOScheduler*                                                     prefill_pipeline_scheduler_ = nullptr;
     autil::ThreadPtr                                                   prefill_scheduler_thread_;
-    autil::ThreadPtr                                                   prefill_load_thread_;
     std::atomic<int64_t>                                               previous_execution_release_us_{0};
     int64_t                                                            previous_executor_end_us_      = 0;
     int64_t                                                            pending_idle_us_               = -1;

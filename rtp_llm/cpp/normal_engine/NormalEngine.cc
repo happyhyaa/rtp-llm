@@ -767,11 +767,6 @@ absl::Status NormalEngine::startLoop() {
             RTP_LLM_LOG_WARNING("Prefill capacity subscription allocation failed; using polling");
         }
         try {
-            prefill_load_thread_ = autil::Thread::createThread([this, fifo_scheduler] {
-                c10::InferenceMode inference_guard;
-                setCurrentThreadDevice(getDeviceId());
-                fifo_scheduler->runPrefillLoad();
-            }, "prefill_load");
             prefill_scheduler_thread_ = autil::Thread::createThread([this, fifo_scheduler] {
                 c10::InferenceMode inference_guard;
                 setCurrentThreadDevice(getDeviceId());
@@ -781,7 +776,7 @@ absl::Status NormalEngine::startLoop() {
             (void)stop();
             return absl::UnavailableError("Prefill pipeline worker allocation failed");
         }
-        if (!prefill_load_thread_ || !prefill_scheduler_thread_) {
+        if (!prefill_scheduler_thread_) {
             (void)stop();
             return absl::UnavailableError("Prefill pipeline worker startup failed");
         }
@@ -817,10 +812,6 @@ absl::Status NormalEngine::stop() {
     if (prefill_scheduler_thread_) {
         prefill_scheduler_thread_->join();
         prefill_scheduler_thread_.reset();
-    }
-    if (prefill_load_thread_) {
-        prefill_load_thread_->join();
-        prefill_load_thread_.reset();
     }
     prefill_pipeline_scheduler_ = nullptr;
     // Join the async dispatch runner and release the dispatcher-owned worker pool.

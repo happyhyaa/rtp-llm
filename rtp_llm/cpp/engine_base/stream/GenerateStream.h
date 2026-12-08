@@ -466,6 +466,7 @@ public:
     torch::Tensor                 getTopLogprobTokenIds() const;
     torch::Tensor                 getTopLogProbs() const;
     StreamCacheResource&          streamCacheResource();
+    bool                          hasDeferredKvAllocation() const;
     std::shared_ptr<AsyncContext> takeLoadCompletionContext();
     void                          setPerfTest(bool perf_test_);
     bool                          isPerfTest() const {

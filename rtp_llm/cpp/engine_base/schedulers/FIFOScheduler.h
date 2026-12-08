@@ -47,7 +47,6 @@ public:
     void subscribePrefillCapacityChanges();
     void runPrefillScheduling(std::chrono::milliseconds fallback_poll_interval  = std::chrono::milliseconds(3),
                               std::chrono::milliseconds capacity_retry_interval = std::chrono::milliseconds(100));
-    void runPrefillLoad(std::chrono::milliseconds fallback_poll_interval = std::chrono::milliseconds(3));
     std::optional<QueuedPrefillBatch> claimQueuedPrefill();
     int64_t                           completeQueuedPrefill(QueuedPrefillBatch batch);
     // Legacy prepare APIs still exercised by historical scheduler tests.
@@ -126,12 +125,8 @@ private:
                              bool                                allow_admission = true);
 
     struct PrefillScheduleMetrics;
-    struct PrefillLoadWorker;
-    struct PrefillLoadUpdate;
-    void        publishPrefillLoadUpdate(PrefillLoadUpdate& update);
-    StreamState advancePrefillLoad(const GenerateStreamPtr& stream, PrefillLoadUpdate& update);
-    void        watchPrefillLoad(const GenerateStreamPtr& stream);
-    void        clearPrefillKvHead(const GenerateStreamPtr& stream);
+    void advancePrefillLoads();
+    bool publishReadyPrefill();
 
     // Scheduler thread, with lock_ held.
     void                                       waitForPrefillScheduling(std::unique_lock<std::mutex>&                        lock,
@@ -140,19 +135,20 @@ private:
     bool                                       retireInvalidPrefill();
     bool                                       prepareQueuedPrefill(QueuedPrefillBatch& discarded, bool retry_capacity);
     void                                       preparePrefillGroup(bool retry_capacity);
-    std::vector<std::shared_ptr<AsyncContext>> takePrefillGroupLoadContexts();
-    void watchPrefillGroupLoads(const std::vector<std::shared_ptr<AsyncContext>>& loads);
+    void                                       watchPrefillLoad(const GenerateStreamPtr& stream);
 
     size_t prefillLoadStreamLimit() const;
-    // True when an eligible local continuation needs the active pipeline to drain.
-    bool dispatchPrefillLoads(bool retry_capacity = false);
+    bool   prefillHeadWaitingForKv() const;
+    bool   prefillHeadLoading() const;
+    void   expirePrefillKvHead(std::chrono::steady_clock::time_point now);
+    void   admitPrefillHead(bool retry_capacity = false);
     void appendReadyPrefill(QueuedPrefillBatch& batch);
     void pruneInvalidQueuedPrefill(QueuedPrefillBatch& discarded);
     void reportFilteredPrefillClaims(const StreamGroup& streams, const char* stage);
     void refreshQueuedPrefill();
     void cancelGroups(StreamGroupQueue& group_queue);
     void evaluateWaitingGroupQueue(bool retry_capacity = true, bool pipeline = false);
-    void evaluateLoadingCacheGroupQueue(bool retry_capacity = true, bool pipeline = false);
+    void evaluateLoadingCacheGroupQueue(bool retry_capacity = true, bool pipeline = false, bool allow_dispatch = true);
     bool loadingGroupReady(bool pipeline = false) const;
     void advanceLoadingGroup(StreamGroup& group, bool retry_capacity, bool pipeline);
     void moveGroupToNewStreams(StreamGroup& group);
@@ -162,7 +158,6 @@ private:
     std::optional<RtpLLMSchedulerCacheStallMetricsCollector> updateCacheExposedWait(bool pipeline = false);
     void    collectPrefillPipelineMetrics(RtpLLMSchedulerMetricsCollector& collector);
     void    notifyCacheLoadCompleted();
-    void    notifyPrefillLoadCompleted(const std::weak_ptr<GenerateStream>& stream);
     void    notifyPrefillCapacityChanged();
     void    cancelExtraStreams() override;
     bool    hasExtraStreams() const override;
@@ -181,7 +176,6 @@ private:
     std::shared_ptr<CacheLoadWakeup>             cache_load_wakeup_               = std::make_shared<CacheLoadWakeup>();
     std::atomic<bool>                            scheduler_load_wakeup_requested_ = false;
     std::shared_ptr<const std::function<void()>> prefill_capacity_subscription_;
-    std::atomic<bool>                            prefill_group_capacity_changed_{false};
     std::atomic<uint64_t>                        prefill_capacity_generation_{0};
     bool                                         prefill_group_waiting_for_capacity_ = false;
     StreamGroup                                  executing_prefill_streams_;
@@ -193,21 +187,14 @@ private:
     bool                                         prefill_serial_batch_     = false;
     bool                                         prefill_executor_waiting_ = false;
     size_t                                       prefill_claimed_streams_  = 0;  // prefill_queue_mutex_
-    size_t                                       pipeline_inited_streams_  = 0;
-    size_t                                       pipeline_streams_         = 0;
-    std::mutex                                   prefill_load_mutex_;
-    std::condition_variable                      prefill_load_changed_;
-    std::vector<std::weak_ptr<GenerateStream>>   prefill_load_completions_;
-    StreamGroup                                  prefill_load_jobs_;
-    StreamGroup                                  prefill_kv_waiting_streams_;
-    size_t                                       prefill_load_reserved_ = 0;
-    std::unordered_set<const GenerateStream*>    prefill_load_reserved_streams_;
-    // Subset of reservations with an unattempted or deferred KV allocation.
-    std::unordered_set<const GenerateStream*> prefill_loads_awaiting_kv_;
-    std::weak_ptr<GenerateStream>             prefill_kv_head_;
-    bool                                      prefill_serial_load_pending_ = false;
-    // Load Worker publishes under lock_ alongside the reservation count.
-    std::unordered_set<GenerateStreamPtr> prefill_loading_cache_streams_;
+    // Scheduler publishes leases; Executor returns them after resource release.
+    // Non-serial completion must not wait on the scheduler's allocation lock.
+    std::atomic<size_t> pipeline_inited_streams_{0};
+    std::atomic<size_t> pipeline_streams_{0};
+    uint64_t observed_capacity_generation_ = 0;
+    // Only the ordinary FIFO head can start a capacity wait. Never retain a stream here.
+    std::weak_ptr<GenerateStream> prefill_kv_wait_head_;
+    std::chrono::steady_clock::time_point prefill_kv_wait_deadline_;
 
     StreamGroupQueue waiting_group_queue_;
     StreamGroupQueue loading_cache_group_queue_;

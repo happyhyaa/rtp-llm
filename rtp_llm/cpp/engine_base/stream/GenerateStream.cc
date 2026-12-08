@@ -2356,6 +2356,11 @@ StreamCacheResource& GenerateStream::streamCacheResource() {
     return *stream_cache_resource_;
 }
 
+bool GenerateStream::hasDeferredKvAllocation() const {
+    std::lock_guard<std::mutex> lock(*mutex_);
+    return stream_cache_resource_->hasDeferredKvAllocation();
+}
+
 std::shared_ptr<AsyncContext> GenerateStream::takeLoadCompletionContext() {
     std::lock_guard<std::mutex> lock(*mutex_);
     return stream_cache_resource_->takeLoadCompletionContext();
