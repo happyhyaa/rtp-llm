@@ -488,8 +488,7 @@ BatchedMemoryCopyStatus execBatchedMemoryCopy(const BatchedMemoryCopyParams&    
         }
         size_t fail_idx = 0;
 #endif
-        // Share main's API-entry lock with 3D copies, releasing it before
-        // diagnostics or waiting on the direction-specific copy stream.
+        // Release the 1D submit lock before diagnostics or waiting on the copy stream.
         std::unique_lock<std::mutex> submit_lock(cudaBatchSubmitMutex(params.device_index));
         buffer_safe = false;
 #if CUDART_VERSION >= 13000

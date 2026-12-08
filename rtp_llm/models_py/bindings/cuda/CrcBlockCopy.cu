@@ -1026,7 +1026,6 @@ struct CrcCopyWorkspace::Impl {
                 first = end;
             }
         }
-        std::lock_guard<std::mutex> lock(deviceBatchSubmitMutex(device));
         checkCuda(cudaMemcpy3DBatchAsync(ops.size(), ops.data(), 0, target_stream));
     }
 
