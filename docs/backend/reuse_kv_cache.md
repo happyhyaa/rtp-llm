@@ -71,7 +71,7 @@ and continue toward its low watermark. DEVICE defaults to 0.90 for the high wate
 the low watermark. Requests and transfers release their block references before the pool can reuse
 the space. Each source has its own pending-byte budget
 (`DEVICE_CACHE_EVICT_MAX_PENDING_BYTES` and `HOST_CACHE_EVICT_MAX_PENDING_BYTES`, defaulting to 0 and 100 MiB respectively).
-All tiers share `MEMORY_CACHE_MAX_DESCRIPTORS_PER_TRANSFER_BATCH`, which defaults to 32 and must be positive.
+All tiers share `MEMORY_CACHE_MAX_DESCRIPTORS_PER_TRANSFER_BATCH`, which defaults to 64 and must be positive.
 Each rank uses its local CRC workspace batch size when available. Rank 0 uses the same effective limit for watermark eviction and local transfers.
 A byte budget of 0 disables the byte limit. Groups share the byte budget for their source tier. Each descriptor is charged one pool stride, averaged over owning stages under PP.
 A block larger than its source budget can transfer alone.

@@ -499,7 +499,7 @@ class GenerateConfigTest(TestCase):
         self.assertEqual(config.block_tree_task_pool_size, 4)
         self.assertEqual(config.block_tree_transfer_worker_count, 2)
         self.assertFalse(config.enable_memory_cache)
-        self.assertEqual(config.memory_cache_max_descriptors_per_transfer_batch, 32)
+        self.assertEqual(config.memory_cache_max_descriptors_per_transfer_batch, 64)
         self.assertEqual(config.disk_cache_staging_block_count, 128)
         self.assertIsNone(config.disk_cache_linear_staging_block_count)
         self.assertIsNone(config.disk_cache_swa_staging_block_count)

@@ -36,7 +36,7 @@ public:
     explicit PerRankBlockTransferEngine(std::vector<GroupSetPtr> group_sets,
                                         bool                     enable_disk_cache                      = false,
                                         DiskLoadStagingBlockCounts staging_block_counts                 = 128,
-                                        size_t                   max_descriptors_per_batch              = 32,
+                                        size_t                   max_descriptors_per_batch              = 64,
                                         size_t                   transfer_worker_count                  = 2,
                                         size_t                   transfer_queue_max_size                = 10000,
                                         std::shared_ptr<BlockTreeCacheMetricsReporter> metrics_reporter = nullptr,

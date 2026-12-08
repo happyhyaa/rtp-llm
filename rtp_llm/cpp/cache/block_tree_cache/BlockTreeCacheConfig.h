@@ -64,7 +64,7 @@ struct BlockTreeCacheConfig {
 
     // Default blocks per active cache group type on this rank, divided among load workers.
     size_t               device_disk_staging_block_count{128};
-    size_t               max_descriptors_per_transfer_batch{32};
+    size_t               max_descriptors_per_transfer_batch{64};
     size_t               device_evict_max_pending_bytes{0};
     size_t               host_evict_max_pending_bytes{0};
     LastTierEvictionMode last_tier_evict_mode{LastTierEvictionMode::ON_DEMAND};
